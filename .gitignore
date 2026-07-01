@@ -42,3 +42,6 @@ env/
 .uv/
 News_agent_v3/docs/image-1.png
 News_agent_v3/docs/image.png
+News_agent_v3/outputs/run_2026-02-07_07-01-41/audio.wav
+*.wav
+*.txt

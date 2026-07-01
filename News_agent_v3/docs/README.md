@@ -1,412 +1,214 @@
-# Reddit AI Analyzer 🤖
+# News Agent 🤖
 
-An intelligent Reddit data fetcher and analyzer that uses AI to extract insights from Reddit posts and comments. Runs as a web application with manual and scheduled analysis, plus Telegram integration.
+A daily **AI content-research tool**. It pulls discussions from **Reddit, X/Twitter, and email newsletters**, uses an LLM to turn them into a focused Markdown **report**, and extracts a running list of **video ideas** for a technical YouTube channel. Runs as a Gradio web app with manual + scheduled runs, on-demand podcast generation, and Telegram delivery.
+
+> Originally a Reddit analyzer; now a multi-source research pipeline tuned for finding YouTube content.
 
 ## 📋 Features
 
-- **Manual & Scheduled Analysis**: Run on-demand or set daily automatic analysis
-- **Multi-Subreddit Fetching**: Analyze multiple subreddits in one run
-- **Intelligent Comment Analysis**: Collect and analyze top comments and replies
-- **Email Newsletter Integration**: Include AI newsletters from Gmail in analysis
-- **AI-Powered Insights**: Use Gemini or OpenAI models for deep analysis
-- **Advanced Generation Control**: Fine-tune temperature, tokens, top-p, top-k, and reasoning budget
-- **Text-to-Speech**: Generate audio narration with multiple ElevenLabs voices and custom tones
-- **Telegram Integration**: Get results delivered directly to Telegram
-- **Docker Containerized**: Easy deployment with Docker Compose
-- **Modern Web UI**: Clean Gradio interface with scrollable prompts
-- **Persistent Scheduling**: Survives container restarts
-- **Comprehensive Logging**: Integrated with Logfire for debugging
-- **LLM Input Tracking**: Saves exact prompts sent to AI for transparency
+- **Multi-source**: Reddit (posts + comments), X/Twitter (handles + search), and Gmail newsletters — combined into one analysis.
+- **Content-research reports**: Markdown reports grouped by channel pillar, with a 🎥 *video angle* and source links per topic.
+- **Weekly video-ideas backlog**: each run appends structured ideas to one `ideas.md` per week — the file you paste into an AI to plan content.
+- **LiteLLM model routing**: one unified interface for Gemini, OpenAI, and OpenRouter models, with an automatic OpenRouter fallback on outages and retry-with-backoff.
+- **Decoupled podcast**: generate audio narration from *any* past report, on demand (Gemini TTS).
+- **Manual & scheduled**: run now, or schedule a daily run (always sent to Telegram).
+- **Telegram integration**, **persistent scheduling**, **Docker deployment**, and **LLM-input transparency** (exact payload saved per run).
 
-## 🚀 What This Tool Does
+## 🚀 What It Does
 
-The Reddit AI Analyzer provides two main workflows:
+### Report pipeline (manual or scheduled)
+1. **📝 Configure** sources + AI settings in the UI.
+2. **📡 Fetch** Reddit, and optionally X/Twitter and email newsletters.
+3. **🧠 Analyze** the combined data into a Markdown report (content-research focused).
+4. **💡 Extract ideas** — a second pass pulls structured video ideas and appends them to the week's `ideas.md`.
+5. **💾 Save** everything into a date-organized run folder.
+6. **📱 Notify** via Telegram (optional for manual; always for scheduled).
 
-### Manual Analysis (On-Demand)
-1. **📝 Configure**: Set subreddits, time filter, and AI parameters in UI
-2. **▶️ Run**: Click "Run Analysis Now"
-3. **⏳ Fetch**: Retrieves posts and comments from Reddit
-4. **📧 Email** (Optional): Fetches AI newsletters from Gmail
-5. **🧠 Analyze**: AI processes data based on your criteria
-6. **🎙️ Audio** (Optional): Generates TTS narration
-7. **💾 Save**: Creates timestamped analysis files in run folders
-8. **📱 Notify**: Optionally sends to Telegram
+### Podcast (separate, on demand)
+Pick any past report in the **Podcast** tab and synthesize an `audio.wav` narration of it. Reports never auto-generate audio.
 
-### Scheduled Analysis (Automated)
-1. **⏰ Configure**: Set daily time and analysis parameters
-2. **✅ Enable**: Activate the schedule
-3. **🤖 Automatic**: Runs daily at specified time
-4. **📱 Deliver**: Always sends results to Telegram
+### Purpose
+Built to feed a technical YouTube channel — two pillars: **Local AI Inference & Optimization** (vLLM, llama.cpp, TensorRT-LLM, quantization, benchmarking open models, hardware) and **AI Career & Education**. Review a week of reports / the weekly ideas file to pick what to film.
 
-### Target Use Cases
-- Stay updated on AI/ML trends and research
-- Monitor specific subreddit discussions daily
-- Feed insights into NotebookLM or other tools
-- Track community sentiment and emerging topics
-- Analyze AI newsletters alongside community discussions
-
-## 🛠️ Installation Guide
+## 🛠️ Installation
 
 ### Prerequisites
+- **Docker & Docker Compose** (recommended) — or Python 3.12 + [uv](https://docs.astral.sh/uv/)
+- **Reddit API credentials** (required)
+- **Telegram Bot Token & Chat ID** (required)
+- **An AI API key** — Google Gemini (recommended, free tier) and/or OpenAI
+- **Optional**: OpenRouter key (fallback / extra models), Twitter scraper key, Gmail app password
 
-- **Docker & Docker Compose** (Required)
-- **Reddit API credentials** (Required)
-- **Telegram Bot Token & Chat ID** (Required)
-- **AI API Key** (Gemini or OpenAI - Required)
-- **Gmail credentials** (Optional - for email newsletters)
-
-### Step 1: Install Docker
-
-#### On Linux:
+### Setup
 ```bash
-curl -fsSL https://get.docker.com -o get-docker.sh
-sh get-docker.sh
-sudo usermod -aG docker $USER
-```
-
-#### On macOS:
-Download and install Docker Desktop from https://www.docker.com/products/docker-desktop
-
-#### On Windows:
-Download and install Docker Desktop from https://www.docker.com/products/docker-desktop
-
-### Step 2: Clone and Setup Project
-
-```bash
-# Clone the repository
 git clone https://github.com/lukaLLM/RedditPodcast.git
-cd RedditPodcast/Agent_1/News_agent
-
-# Create necessary directories
-mkdir -p outputs data
-
-# Create .env file
-touch .env
+cd RedditPodcast/News_agent_v3
+cp .env.example .env   # then fill in your keys
 ```
 
-## 🔑 API Keys Setup
+## 🔑 API Keys & Environment
 
-### Reddit API Credentials
-
-1. **Go to Reddit Apps**: https://www.reddit.com/prefs/apps
-2. **Create New App**:
-   - Click "Create App" or "Create Another App"
-   - Choose "script" type
-   - Name: `reddit-ai-analyzer`
-   - Description: `AI-powered Reddit analyzer`
-   - Redirect URI: `http://localhost:8080` (required but not used)
-3. **Get Credentials**:
-   - **Client ID**: String under app name (e.g., `abc123xyz`)
-   - **Client Secret**: Secret key shown after creation
-
-### Telegram Bot Setup
-
-#### Create Bot
-1. Open Telegram, search for **@BotFather**
-2. Send: `/newbot`
-3. Follow prompts to choose name and username
-4. Copy the **bot token** (e.g., `123456789:ABCdefGHIjklMNOpqr`)
-
-#### Get Chat ID
-1. Search for **@userinfobot** on Telegram
-2. Send any message
-3. Copy your **chat ID** (a number like `123456789`)
-
-### AI API Keys
-
-#### For Gemini (Google):
-1. Go to https://makersuite.google.com/app/apikey
-2. Click "Create API Key"
-3. Copy the key
-
-#### For OpenAI:
-1. Go to https://platform.openai.com/api-keys
-2. Click "Create new secret key"
-3. Copy the key
-
-### Logfire Token (Optional - For Debugging)
-
-1. **Visit**: https://logfire.pydantic.dev/
-2. **Sign up/Login** with GitHub
-3. **Create Project**: Name it `reddit-analyzer`
-4. **Get Token**: Copy the write token
-
-### Environment Variables Setup
-
-Create a `.env` file in the project root:
+Create a `.env` in the project root (see `.env.example`):
 
 ```env
-# Reddit API Credentials (REQUIRED)
-REDDIT_CLIENT_ID=your_reddit_client_id_here
-REDDIT_CLIENT_SECRET=your_reddit_client_secret_here
+# Reddit API (REQUIRED) — https://www.reddit.com/prefs/apps  (type: script)
+REDDIT_CLIENT_ID=your_reddit_client_id
+REDDIT_CLIENT_SECRET=your_reddit_client_secret
 
-# Telegram (REQUIRED)
-TELEGRAM_BOT_TOKEN=123456789:ABCdefGHIjklMNOpqrsTUVwxyz
+# Telegram (REQUIRED) — @BotFather for token, @userinfobot for chat id
+TELEGRAM_BOT_TOKEN=123456789:ABCdef...
 TELEGRAM_CHAT_ID=123456789
 
-# AI API Key (REQUIRED - choose one or both)
-GOOGLE_API_KEY=your_google_api_key_here      # For Gemini models
-OPENAI_API_KEY=your_openai_api_key_here      # For OpenAI models
+# AI model key (REQUIRED — at least one)
+GOOGLE_API_KEY=your_google_gemini_key     # mirrored to GEMINI_API_KEY for LiteLLM
+OPENAI_API_KEY=your_openai_key            # optional
 
-# ElevenLabs (OPTIONAL - for Text-to-Speech)
-ELEVENLABS_API_KEY=your_elevenlabs_api_key_here
+# OpenRouter (OPTIONAL — enables fallback + openrouter:* / extra models)
+OPENROUTER_API_KEY=your_openrouter_key
+OPENROUTER_FALLBACK_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free
+ANALYSIS_MAX_RETRIES=4
 
-# Email Integration (OPTIONAL - for newsletters)
+# X / Twitter (OPTIONAL — 3rd-party scraper API, default provider twitterapi.io)
+TWITTER_API_KEY=your_twitterapi_io_key
+TWITTER_API_PROVIDER=twitterapi.io
+TWITTER_API_BASE_URL=https://api.twitterapi.io
+
+# Email newsletters (OPTIONAL — Gmail App Password, NOT your real password)
 EMAIL_ADDRESS=your.email@gmail.com
 EMAIL_PASSWORD=your_16_char_app_password
 IMAP_SERVER=imap.gmail.com
 IMAP_PORT=993
 
-# Logfire Token (OPTIONAL - for debugging)
-LOGFIRE_TOKEN=your_logfire_token_here
+# Logfire (OPTIONAL — tracing/debugging)
+LOGFIRE_TOKEN=your_logfire_token
 ```
+
+> **Note on OpenRouter free models:** free endpoints require enabling the data policy at https://openrouter.ai/settings/privacy, otherwise they return an error envelope. Smaller free models are more reliable as a fallback than the large ones.
+
+## 🧠 Models (LiteLLM)
+
+All model calls route through **LiteLLM**, so adding/switching models is uniform and keys are resolved from the environment per provider. The **AI Model** dropdown includes:
+
+| Dropdown value | Routed as | Needs |
+|---|---|---|
+| `gemini-2.5-pro`, `gemini-2.5-flash` | `gemini/...` | `GOOGLE_API_KEY` |
+| `openai:gpt-4o` / `gpt-4o-mini` / `gpt-5` | `openai/...` | `OPENAI_API_KEY` |
+| `openrouter:<model>` | `openrouter/...` | `OPENROUTER_API_KEY` |
+
+- **Automatic fallback**: when the primary model isn't already OpenRouter and `OPENROUTER_API_KEY` is set, a sustained outage (e.g. Gemini 503) routes to `OPENROUTER_FALLBACK_MODEL`. Transient errors retry with exponential backoff (`ANALYSIS_MAX_RETRIES`).
+- **Gemini-only knobs** (top-k, thinking budget) are passed through LiteLLM and silently dropped for providers that don't support them (`litellm.drop_params`).
+- **Power users**: a `litellm:<provider/model>` value is passed straight to LiteLLM (set that provider's key in `.env`).
 
 ## ⚙️ Configuration
 
-### TimeFilter Options
+Defaults live in `config.py` and can be overridden per run in the UI.
 
-Controls the time period for fetching top posts:
-
-| Filter | Description |
-|--------|-------------|
-| `hour` | Top posts from last hour |
-| `day` | Top posts from last 24 hours |
-| `week` | Top posts from last 7 days |
-| `month` | Top posts from last 30 days |
-| `year` | Top posts from last year |
-| `all` | Top posts of all time |
-
-### Subreddit Configuration Format
-
-```
-SubredditName:PostLimit, SubredditName2:PostLimit, ...
-```
-
-**Examples:**
+**Subreddit format** (`SubredditName:PostLimit`, comma-separated):
 ```
 LocalLLaMA:10, artificial:5, MachineLearning:2
 ```
-- Fetches 10 posts from r/LocalLLaMA
-- Fetches 5 posts from r/artificial
-- Fetches 2 posts from r/MachineLearning
 
-### Default Configuration (in config.py)
+**Time filter**: `hour | day | week | month | year | all`.
 
-```python
-# Subreddit configuration: {subreddit_name: post_limit}
-DEFAULT_SUBREDDIT_CONFIG = {
-    "LocalLLaMA": 10,
-    "artificial": 5,
-    "MachineLearning": 2,
-    "OpenAI": 2,
-    "AI_Agents": 2,
-    "ArtificialInteligence": 5
-}
+**Twitter**: comma-separated handles (no `@`) and/or search queries, with max tweets and hours-back.
 
-# Comment and reply limits
-DEFAULT_TOP_COMMENTS = 10       # Max comments per post
-DEFAULT_REPLIES_PER_COMMENT = 5 # Max replies per comment
+**Email**: comma-separated allowed senders, hours-back, max emails. Requires Gmail IMAP enabled + an App Password.
 
-# Time filter
-DEFAULT_TIME_FILTER = TimeFilter.DAY
+The default **system/user prompts** are tuned to produce a content-research report (TOP PICKS, AUDIENCE QUESTIONS, per-topic 🎥 video angles) — edit them in the UI or in `config.py`.
 
-# AI Model
-DEFAULT_MODEL = "gemini-2.5-pro"
+## 📁 Output Layout
 
-# TTS Settings
-DEFAULT_TTS_MODEL = "gemini-2.5-flash-preview-tts"
-DEFAULT_VOICE = "Sadaltager"  # Available: Jessica, Rachel, Callum, Charlie
+Runs are organized by month and week-of-month; ideas accumulate into one file per week:
 
-# Schedule defaults
-DEFAULT_SCHEDULE_HOUR = 7    # 7 AM
-DEFAULT_SCHEDULE_MINUTE = 0  # :00
-
-# Email defaults
-DEFAULT_EMAIL_HOURS = 48     # Look back 2 days
-DEFAULT_MAX_EMAILS = 10      # Max per sender
+```
+outputs/
+└── 2026-06/                         # month
+    └── week-4/                      # week-of-month (1-5)
+        ├── ideas.md                 # 🎥 weekly video-ideas backlog (appended each run)
+        └── run_2026-06-25_13-43-46/
+            ├── report.md            # the Markdown content-research report
+            ├── raw_data.txt         # raw Reddit posts/comments
+            ├── llm_input.txt        # exact payload sent to the LLM
+            ├── twitter.json         # raw tweets (if Twitter enabled)
+            ├── emails.json          # raw emails (if email enabled)
+            └── audio.wav            # only if a podcast was generated for this run
 ```
 
-### Custom Analysis Criteria
-
-Default prompts in `config.py`:
-
-You can also change them there and model parameters
-
-**Customize these in the UI or modify defaults in config.py**
-
-### Email Newsletter Integration
-
-Analyze AI newsletters alongside Reddit data for comprehensive insights.
-
-**Setup Steps:**
-
-1. **Enable IMAP** in Gmail:
-   - Go to Gmail Settings → Forwarding and POP/IMAP
-   - Enable IMAP access
-
-2. **Create App Password**:
-   - Visit: https://myaccount.google.com/apppasswords
-   - Select "Mail" and your device
-   - Copy the 16-character password
-   - Use this as `EMAIL_PASSWORD` (NOT your regular password)
-
-3. **Add to .env**:
-```env
-EMAIL_ADDRESS=your.email@gmail.com
-EMAIL_PASSWORD=your_16_char_app_password
-IMAP_SERVER=imap.gmail.com
-IMAP_PORT=993
-```
-
-4. **Configure in UI**:
-   - Check "📬 Fetch & Analyze AI News Emails"
-   - Enter allowed senders (comma-separated):
-     ```
-     thebatch@deeplearning.ai, newsletter@openai.com, news@anthropic.com
-     ```
-   - Set max emails per sender (1-200)
-   - Set hours back to search (24-8760)
-
-**Features:**
-- Fetches from specific senders only
-- Cleans HTML and removes URLs/navigation
-- Combines with Reddit data for unified analysis
-- Saves raw emails to separate JSON file
+> Legacy flat `outputs/run_*/analysis.txt` runs remain readable in the Reports and Podcast tabs.
 
 ## 🎯 Usage
 
-### Step 1: Start the Application
-
 ```bash
-# From project root
+# From project root — build & start
 docker compose -f docker/docker-compose.yml up -d --build
-
-# Or from docker directory
-cd docker
-docker-compose up -d
-
-# View logs
-docker-compose logs -f
-
-# Stop containers
-docker-compose down
+docker compose -f docker/docker-compose.yml logs -f   # logs
+docker compose -f docker/docker-compose.yml down       # stop
 ```
+Then open **http://localhost:7860**. (Without Docker: `uv sync` then `uv run app.py`.)
 
-### Step 2: Access the Web Interface
+The UI has four tabs:
 
-Open your browser: **http://localhost:7860**
-
-### Manual Analysis (One-Time)
-
-1. Go to **📊 Manual Analysis** tab
-2. Configure Reddit settings:
-   - **Subreddit Configuration**: `LocalLLaMA:10, artificial:5`
-   - **Time Filter**: Choose period (day, week, etc.)
-   - **Top Comments**: Number per post (1-10)
-   - **Replies per Comment**: Number per comment (1-5)
-3. Configure AI settings:
-   - **AI Model**: Select model (gemini-2.0-flash-thinking-exp-01-21, openai:gpt-4o, etc.)
-   - **System Prompt**: Analysis framework (scrollable textbox)
-   - **User Prompt**: What to look for (scrollable textbox)
-   - **Advanced**: Adjust tokens, temperature, top-p, top-k, thinking budget
-4. Optional features:
-   - **📱 Send to Telegram**: Get results in Telegram
-   - **🎙️ Generate Audio**: TTS narration with voice/tone controls
-   - **📧 Fetch Emails**: Include newsletters (configure senders, hours, max emails)
-5. Click: **▶️ Run Analysis Now**
-6. Wait for completion (2-5 minutes)
-7. Download files or view in UI
-
-### Scheduled Analysis (Automated)
-
-1. Go to **⏰ Scheduler** tab
-2. Configure schedule:
-   - **Hour**: 24-hour format (0-23)
-   - **Minute**: 0-59
-   - **Timezone**: Your timezone (e.g., `America/New_York`)
-3. Configure all analysis settings (same options as Manual)
-4. Click: **✅ Enable Schedule**
-5. Check status to see next run time
-6. Results automatically sent to Telegram
-
-**Important**: Container must be running for scheduled jobs!
+- **📰 Run / Sources** — configure Reddit + optional X/Twitter + optional email, AI model/prompts/advanced settings, then **▶️ Run Report Now**. View/download the report and source files.
+- **⏰ Schedule** — set a daily time + timezone and **✅ Enable Schedule**. Scheduled runs use the Run/Sources settings, always send to Telegram, and do **not** generate audio. *(Re-enable after changing prompts/sources to bake them into the saved schedule.)*
+- **🎙️ Podcast** — pick a past report, choose TTS model/voice/tone, and generate an `audio.wav` (optionally sent to Telegram). Voices: Sadaltager, Aoede, Charon, Fenrir, Kore, Puck.
+- **📚 Reports** — browse past reports and download their files; pick a **week** to view/download its `ideas.md`.
 
 ## 🏗️ Project Structure
 
 ```
-News_agent/
-├── app.py                      # Gradio web interface
-├── scheduler.py                # Background scheduler with persistence
-├── workflow.py                 # Main analysis orchestration
-├── reddit_fetcher.py           # Reddit API integration
-├── ai_analyzer.py              # AI analysis with PydanticAI
-├── telegram_sender.py          # Telegram bot integration
-├── email_fetcher.py            # Gmail IMAP email fetcher
-├── tts_generator.py            # ElevenLabs TTS generation
-├── config.py                   # Configuration and defaults
-├── utils.py                    # Helper functions
-├── pyproject.toml              # Python dependencies (uv package manager)
-├── .env                        # Environment variables (git ignored)
-├── docker/
-│   ├── Dockerfile              # Docker image definition
-│   └── docker-compose.yml      # Docker Compose configuration
-├── docs/
-│   └── README.md               # This file
-├── outputs/                    # Analysis output folders
-│   └── run_YYYY-MM-DD_HH-MM-SS/
-│       ├── analysis.txt
-│       ├── raw_data.txt
-│       ├── llm_input.txt
-│       ├── emails.json
-│       └── audio.wav
-└── data/
-    └── schedule_config.json    # Persistent schedule state
+News_agent_v3/
+├── app.py               # Gradio UI (Run / Schedule / Podcast / Reports tabs)
+├── workflow.py          # Orchestration: fetch sources → analyze → save → ideas → Telegram
+├── scheduler.py         # Custom thread-based daily scheduler (JSON persistence)
+├── sources.py           # SourceResult + combine_sources (multi-source merge)
+├── reddit_fetcher.py    # Reddit via AsyncPRAW
+├── twitter_fetcher.py   # X/Twitter via 3rd-party scraper API (httpx, provider-agnostic)
+├── email_fetcher.py     # Gmail IMAP newsletter fetcher
+├── ai_analyzer.py       # LiteLLM model routing, fallback + retry, analysis
+├── ideas.py             # Video-idea extraction + weekly ideas.md backlog
+├── tts_service.py       # Gemini TTS
+├── podcast.py           # On-demand podcast generation from a report
+├── telegram_sender.py   # Telegram messages / file / audio
+├── config.py            # Defaults & environment configuration
+├── utils.py             # Dated run folders, report/raw/LLM-input saving, parsing
+├── pyproject.toml       # Dependencies (uv)
+├── docker/              # Dockerfile + docker-compose.yml
+└── outputs/             # Reports & weekly ideas (see Output Layout)
 ```
 
-### Component Overview
-
-| Component | Purpose | Key Features |
-|-----------|---------|--------------|
-| `app.py` | Web UI | Gradio interface with Manual & Scheduler tabs, scrollable prompts |
-| `scheduler.py` | Automation | APScheduler, timezone support, JSON persistence |
-| `workflow.py` | Orchestration | Coordinates Reddit → Email → AI → TTS → Telegram pipeline |
-| `reddit_fetcher.py` | Reddit | AsyncPRAW, rate limiting, comment/reply fetching |
-| `ai_analyzer.py` | AI Analysis | PydanticAI with Gemini/OpenAI, Logfire instrumentation |
-| `email_fetcher.py` | Emails | IMAP connection, HTML cleaning, sender filtering |
-| `tts_service.py` | Audio | Gemini TTS with multiple voices and tone control |
-| `telegram_sender.py` | Notifications | Messages, file uploads, error handling |
-| `config.py` | Settings | Defaults, enums (TimeFilter, TTSModel, Voice) |
-| `utils.py` | Utilities | File I/O, parsing, run folder management |
-
-### Key Dependencies (pyproject.toml)
-
+| Component | Purpose |
+|---|---|
+| `app.py` | Gradio web UI, four tabs |
+| `workflow.py` | Coordinates the full report pipeline |
+| `ai_analyzer.py` | `build_run_model` (LiteLLM), fallback + retry, `analyze_sources` |
+| `ideas.py` | `VideoIdea` extraction → weekly `ideas.md` |
+| `podcast.py` | `generate_podcast_from_report`, run listing |
+| `reddit_fetcher` / `twitter_fetcher` / `email_fetcher` | Data sources |
+| `scheduler.py` | Daily runs, timezone-aware, survives restarts |
 
 ## 🐛 Troubleshooting
 
-### Common Issues
+- **Container won't start / stale build**:
+  ```bash
+  docker compose -f docker/docker-compose.yml down
+  docker compose -f docker/docker-compose.yml build --no-cache
+  docker compose -f docker/docker-compose.yml up -d
+  ```
+- **Gemini 503 / "high demand"**: handled by retry + OpenRouter fallback. Set `OPENROUTER_API_KEY` to enable it.
+- **OpenRouter returns an invalid/empty response**: enable the free-model data policy (link above), or switch `OPENROUTER_FALLBACK_MODEL` to a smaller, more reliable free model.
+- **Twitter source skipped**: set `TWITTER_API_KEY`; it disables gracefully when absent.
+- **No video ideas in `ideas.md`**: some models can't do structured output — the report is still saved; try a tool-calling-capable model (e.g. Gemini).
 
-#### Container won't start
-```bash
-# View logs
-docker-compose logs
+## 🙋 Support
 
-# Rebuild from scratch
-docker-compose down
-docker-compose build --no-cache
-docker-compose up -d
-```
-
-## 🙋‍♂️ Support
-
-- **Issues**: Open a GitHub issue for bugs or feature requests
-- **YouTube**: AI tech tutorials at https://www.youtube.com/@LukaszGawendaAI
-- **Documentation**: This README and inline code comments
-- **Logs**: Check `docker-compose logs -f` for troubleshooting
+- **YouTube**: https://www.youtube.com/@LukaszGawendaAI
+- **Issues**: open a GitHub issue
+- **Logs**: `docker compose -f docker/docker-compose.yml logs -f`
 
 ## 📝 License
 
-MIT License - See LICENSE file for details
+MIT License — see LICENSE.
 
 ---
 
-**Built with ❤️ by Lukasz Gawenda** | Powered by PydanticAI, Gemini
+**Built with ❤️ by Lukasz Gawenda** | Powered by PydanticAI + LiteLLM, Gemini, and OpenRouter

@@ -129,8 +129,12 @@ class SimpleScheduler:
             if self.config.get('fetch_emails'):
                 allowed_senders = self.config.get('allowed_senders', '')
                 sender_list = [s.strip() for s in allowed_senders.split(",") if s.strip()]
-            
-            # Run workflow
+
+            # Parse Twitter handles/queries (stored as comma-separated strings)
+            def _csv(key):
+                return [v.strip() for v in str(self.config.get(key, '') or '').split(",") if v.strip()]
+
+            # Run workflow (TTS/podcast is decoupled — scheduled runs produce the report only)
             await run_complete_workflow(
                 subreddit_config=subreddit_dict,
                 time_filter=self.config.get('time_filter', 'day'),
@@ -139,10 +143,11 @@ class SimpleScheduler:
                 model=self.config.get('model', 'gemini-2.5-pro'),
                 system_prompt=self.config.get('system_prompt', ''),
                 user_prompt=self.config.get('user_prompt', ''),
-                generate_tts=self.config.get('generate_tts', False),
-                tts_model=self.config.get('tts_model'),
-                voice_name=self.config.get('voice_name'),
-                tone_instructions=self.config.get('tone_instructions'),
+                fetch_twitter=self.config.get('fetch_twitter', False),
+                twitter_handles=_csv('twitter_handles'),
+                twitter_queries=_csv('twitter_queries'),
+                twitter_max_tweets=int(self.config.get('twitter_max_tweets', 20)),
+                twitter_hours_back=int(self.config.get('twitter_hours_back', 24)),
                 fetch_emails=self.config.get('fetch_emails', False),
                 email_address=self.config.get('email_address'),
                 email_password=self.config.get('email_password'),

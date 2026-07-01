@@ -1,9 +1,9 @@
 services:
-  reddit-analyzer:
+  news-agent:
     build:
-      context: ..  # Changed from '.' to '..' to reference parent directory
-      dockerfile: docker/Dockerfile  # Added path to Dockerfile from context
-    container_name: reddit-ai-analyzer
+      context: ..  # Parent directory so pyproject.toml / *.py are in the build context
+      dockerfile: docker/Dockerfile
+    container_name: news-agent
     ports:
       - "7860:7860"
     env_file:

@@ -1,0 +1,17 @@
+# Build context exclusions — keep the image small and free of secrets/state
+.git
+.gitignore
+.claudeignore
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+.env
+.env.*
+outputs/
+Podcasts/
+scheduler/schedule_config.json
+.logfire/
+docs/
+*.png
+test_*.py

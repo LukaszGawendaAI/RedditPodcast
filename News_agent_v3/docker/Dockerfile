@@ -25,9 +25,6 @@ COPY *.py ./
 # Create directory for analysis files
 RUN mkdir -p /app/outputs
 
-# Create data directory for config files
-RUN mkdir -p /app/data
-
 # Expose Gradio port
 EXPOSE 7860
 
