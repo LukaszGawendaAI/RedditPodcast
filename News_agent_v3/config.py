@@ -145,6 +145,33 @@ DEFAULT_TWITTER_MAX_TWEETS = 20
 DEFAULT_TWITTER_HOURS_BACK = 24
 
 # =============================================================================
+# GITHUB / HACKER NEWS / ARXIV CONFIGURATION
+# =============================================================================
+
+# GitHub REST API — works unauthenticated (60 req/h per IP, enough for a daily
+# run); set GITHUB_TOKEN for 5000 req/h when iterating manually.
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
+GITHUB_API_BASE_URL = "https://api.github.com"
+DEFAULT_GITHUB_HOURS_BACK = 48
+DEFAULT_GITHUB_MAX_RELEASES = 3
+
+if GITHUB_TOKEN:
+    print("✅ GitHub token configured (5000 req/h)")
+
+# Hacker News via the Algolia search API — no auth, no key.
+HN_API_BASE_URL = "https://hn.algolia.com/api/v1"
+DEFAULT_HN_HOURS_BACK = 24
+DEFAULT_HN_MAX_STORIES = 10
+DEFAULT_HN_TOP_COMMENTS = 5
+DEFAULT_HN_MIN_POINTS = 10
+
+# arXiv Atom API — no auth; arXiv asks for ~3s between requests, keep query
+# lists short (the fetcher sleeps between queries).
+ARXIV_API_BASE_URL = "https://export.arxiv.org/api/query"
+DEFAULT_ARXIV_HOURS_BACK = 48
+DEFAULT_ARXIV_MAX_PAPERS = 10
+
+# =============================================================================
 # AI GENERATION CONFIGURATION
 # =============================================================================
 

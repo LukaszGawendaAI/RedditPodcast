@@ -17,16 +17,12 @@ from ai_analyzer import build_run_model, run_agent_with_retry
 
 WEEKLY_IDEAS_FILENAME = "ideas.md"
 
-_EXTRACTION_SYSTEM_PROMPT = """You extract concrete YouTube video ideas from a content-research report written for a technical AI channel. The channel has two pillars: (1) Local AI Inference & Optimization (vLLM, llama.cpp, TensorRT-LLM, quantization, benchmarking open models, hardware) and (2) AI Career & Education guidance.
-
-From the report, produce a list of distinct, video-worthy ideas (3-8, strongest first). Each idea must be grounded in the report — reuse the report's source URLs. Titles should be punchy and specific; angle is one concrete sentence describing the video; why_now is a brief reason it's timely (cite engagement/debate if present). Set priority 1-5 (5 = strongest bet) and effort (Quick / Medium / Deep). Do not invent topics that aren't in the report."""
-
 
 class VideoIdea(BaseModel):
     """A single YouTube video idea extracted from a report."""
     title: str = Field(description="Punchy, specific video title")
-    pillar: Literal["Local AI Inference", "AI Career", "Other"] = Field(
-        description="Which channel pillar this fits"
+    pillar: str = Field(
+        description="Which content pillar this fits (use one of the labels given in the instructions)"
     )
     angle: str = Field(description="One concrete sentence describing the video")
     why_now: str = Field(description="Brief reason it's timely / worth covering now")
@@ -39,6 +35,7 @@ async def extract_video_ideas(
     report_text: str,
     model: str,
     *,
+    system_prompt: str,
     max_output_tokens: int = 8192,
     temperature: float = 0.7,
     top_p: float = 0.95,
@@ -46,8 +43,9 @@ async def extract_video_ideas(
     thinking_budget: int = 4096,
 ) -> List[VideoIdea]:
     """
-    Extract structured video ideas from a report. Best-effort: returns [] on any
-    failure so it never blocks report generation.
+    Extract structured video ideas from a report using the profile's extraction
+    prompt (which must name the allowed pillar labels). Best-effort: returns []
+    on any failure so it never blocks report generation.
     """
     try:
         run_model = build_run_model(
@@ -61,7 +59,7 @@ async def extract_video_ideas(
         agent = Agent(
             run_model,
             output_type=List[VideoIdea],
-            system_prompt=_EXTRACTION_SYSTEM_PROMPT,
+            system_prompt=system_prompt,
         )
         print("💡 Extracting video ideas from report...")
         result = await run_agent_with_retry(agent, report_text)

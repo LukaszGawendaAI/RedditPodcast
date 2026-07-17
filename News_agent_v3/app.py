@@ -12,8 +12,10 @@ from scheduler import scheduler, initialize_scheduler
 from utils import parse_subreddit_config, format_subreddit_config
 from tts_service import TTSInference
 from podcast import list_report_runs, generate_podcast_from_report
+from profiles import PROFILES, get_profile, DEFAULT_PROFILE_SLUG
 from config import (
     OUTPUTS_DIR,
+    GITHUB_TOKEN,
     DEFAULT_SUBREDDIT_CONFIG,
     DEFAULT_TIME_FILTER,
     DEFAULT_TOP_COMMENTS,
@@ -55,6 +57,7 @@ def _split_csv(value: str):
 # =============================================================================
 
 async def run_manual_analysis(
+    profile_slug: str,
     subreddit_config: str,
     time_filter: str,
     top_comments: int,
@@ -74,6 +77,17 @@ async def run_manual_analysis(
     allowed_senders: str,
     email_hours_back: int,
     max_emails: int,
+    fetch_github: bool,
+    github_repos: str,
+    github_hours: int,
+    fetch_hackernews: bool,
+    hackernews_queries: str,
+    hackernews_min_points: int,
+    hackernews_hours: int,
+    fetch_arxiv: bool,
+    arxiv_queries: str,
+    arxiv_categories: str,
+    arxiv_hours: int,
     max_output_tokens: int,
     temperature: float,
     top_p: float,
@@ -84,8 +98,10 @@ async def run_manual_analysis(
 
     subreddit_dict = parse_subreddit_config(subreddit_config)
 
-    if not subreddit_dict:
-        return "❌ Invalid subreddit configuration. Use format: SubredditName:PostLimit", None, None, None, None, None
+    # An empty subreddit box means "skip Reddit"; a non-empty box that parses
+    # to nothing is a formatting mistake.
+    if (subreddit_config or "").strip() and not subreddit_dict:
+        return "❌ Invalid subreddit configuration. Use format: SubredditName:PostLimit (or leave empty to skip Reddit)", None, None, None, None, None
 
     sender_list = _split_csv(allowed_senders) if fetch_emails else None
 
@@ -98,6 +114,7 @@ async def run_manual_analysis(
         system_prompt=system_prompt,
         user_prompt=user_prompt,
         send_to_telegram=send_to_telegram,
+        profile_slug=profile_slug,
         fetch_twitter=fetch_twitter,
         twitter_handles=_split_csv(twitter_handles) if fetch_twitter else None,
         twitter_queries=_split_csv(twitter_queries) if fetch_twitter else None,
@@ -109,6 +126,17 @@ async def run_manual_analysis(
         allowed_senders=sender_list,
         email_hours_back=int(email_hours_back),
         max_emails=int(max_emails),
+        fetch_github=fetch_github,
+        github_repos=_split_csv(github_repos) if fetch_github else None,
+        github_hours_back=int(github_hours),
+        fetch_hackernews=fetch_hackernews,
+        hackernews_queries=_split_csv(hackernews_queries) if fetch_hackernews else None,
+        hackernews_hours_back=int(hackernews_hours),
+        hackernews_min_points=int(hackernews_min_points),
+        fetch_arxiv=fetch_arxiv,
+        arxiv_queries=_split_csv(arxiv_queries) if fetch_arxiv else None,
+        arxiv_categories=_split_csv(arxiv_categories) if fetch_arxiv else None,
+        arxiv_hours_back=int(arxiv_hours),
         max_output_tokens=int(max_output_tokens),
         temperature=float(temperature),
         top_p=float(top_p),
@@ -139,6 +167,7 @@ async def run_manual_analysis(
 # =============================================================================
 
 def enable_schedule(
+    profile_slug: str,
     hour: int,
     minute: int,
     timezone: str,
@@ -160,13 +189,24 @@ def enable_schedule(
     allowed_senders: str,
     email_hours_back: int,
     max_emails: int,
+    fetch_github: bool,
+    github_repos: str,
+    github_hours: int,
+    fetch_hackernews: bool,
+    hackernews_queries: str,
+    hackernews_min_points: int,
+    hackernews_hours: int,
+    fetch_arxiv: bool,
+    arxiv_queries: str,
+    arxiv_categories: str,
+    arxiv_hours: int,
     max_output_tokens: int,
     temperature: float,
     top_p: float,
     top_k: int,
     thinking_budget: int
 ):
-    """Enable/update schedule using current form values."""
+    """Enable/update the selected profile's schedule using current form values."""
 
     config = {
         "subreddit_config": subreddit_config,
@@ -187,6 +227,17 @@ def enable_schedule(
         "allowed_senders": allowed_senders,
         "email_hours_back": email_hours_back,
         "max_emails": max_emails,
+        "fetch_github": fetch_github,
+        "github_repos": github_repos,
+        "github_hours_back": github_hours,
+        "fetch_hackernews": fetch_hackernews,
+        "hackernews_queries": hackernews_queries,
+        "hackernews_min_points": hackernews_min_points,
+        "hackernews_hours_back": hackernews_hours,
+        "fetch_arxiv": fetch_arxiv,
+        "arxiv_queries": arxiv_queries,
+        "arxiv_categories": arxiv_categories,
+        "arxiv_hours_back": arxiv_hours,
         "max_output_tokens": max_output_tokens,
         "temperature": temperature,
         "top_p": top_p,
@@ -194,7 +245,8 @@ def enable_schedule(
         "thinking_budget": thinking_budget
     }
 
-    success = scheduler.save_config(
+    success = scheduler.save_entry(
+        profile_slug=profile_slug,
         enabled=True,
         hour=int(hour),
         minute=int(minute),
@@ -205,40 +257,68 @@ def enable_schedule(
     if success:
         scheduler.restart()
         status = get_schedule_status()
-        return f"✅ Schedule enabled: Daily at {int(hour):02d}:{int(minute):02d} {timezone}\n{status}"
+        return f"✅ Schedule enabled for '{profile_slug}': Daily at {int(hour):02d}:{int(minute):02d} {timezone}\n\n{status}"
     else:
         return "❌ Failed to save schedule configuration"
 
 
-def disable_schedule():
-    """Disable schedule."""
-    if scheduler.config_file.exists():
-        config = scheduler.load_config()
-        scheduler.save_config(
-            enabled=False,
-            hour=config.get('hour', 9),
-            minute=config.get('minute', 0),
-            timezone=config.get('timezone', 'Etc/UTC'),
-            config=config.get('config', {})
-        )
-
-    scheduler.stop()
-    return "🛑 Schedule disabled"
+def disable_schedule(profile_slug: str):
+    """Disable the selected profile's schedule entry."""
+    scheduler.disable_entry(profile_slug)
+    if not scheduler.any_enabled:
+        scheduler.stop()
+    return f"🛑 Schedule disabled for '{profile_slug}'\n\n{get_schedule_status()}"
 
 
 def get_schedule_status():
-    """Get schedule status for display."""
+    """Get schedule status for display (one line per profile entry)."""
     status = scheduler.get_status()
 
-    if status['enabled'] and status['running']:
-        return f"""✅ **Scheduler Active**
-📅 Scheduled Time: {status['scheduled_time']} {status['timezone']}
-⏰ Next Run: {status['next_run']}
-🕐 Current Time: {status['current_time']}"""
-    elif status['enabled']:
-        return "⚠️ Schedule enabled but not running. Click 'Enable Schedule' to start."
-    else:
-        return "🛑 Scheduler is disabled"
+    if not status["entries"]:
+        return "🛑 No schedules configured"
+
+    lines = []
+    for slug, info in status["entries"].items():
+        if info["enabled"] and status["running"]:
+            lines.append(
+                f"✅ {slug}: daily at {info['scheduled_time']} {info['timezone']}"
+                f" — next run {info.get('next_run', '?')}"
+            )
+        elif info["enabled"]:
+            lines.append(f"⚠️ {slug}: enabled but scheduler not running — click 'Enable Schedule'")
+        else:
+            lines.append(f"🛑 {slug}: disabled ({info['scheduled_time']} {info['timezone']})")
+    return "\n".join(lines)
+
+
+# =============================================================================
+# PROFILES
+# =============================================================================
+
+def apply_profile(slug: str):
+    """Swap the Run/Sources form defaults to the selected profile's bundle."""
+    p = get_profile(slug)
+    return (
+        gr.update(value=format_subreddit_config(p.subreddit_config)),
+        gr.update(value=p.system_prompt),
+        gr.update(value=p.user_prompt),
+        gr.update(value=p.twitter_enabled),
+        gr.update(value=", ".join(p.twitter_handles)),
+        gr.update(value=", ".join(p.twitter_queries)),
+        gr.update(value=p.email_enabled),
+        gr.update(value=", ".join(p.allowed_senders)),
+        gr.update(value=p.github_enabled),
+        gr.update(value=", ".join(p.github_repos)),
+        gr.update(value=p.github_hours_back),
+        gr.update(value=p.hackernews_enabled),
+        gr.update(value=", ".join(p.hackernews_queries)),
+        gr.update(value=p.hackernews_min_points),
+        gr.update(value=p.hackernews_hours_back),
+        gr.update(value=p.arxiv_enabled),
+        gr.update(value=", ".join(p.arxiv_queries)),
+        gr.update(value=", ".join(p.arxiv_categories)),
+        gr.update(value=p.arxiv_hours_back),
+    )
 
 
 # =============================================================================
@@ -275,7 +355,7 @@ def refresh_runs():
 def load_report(run_name):
     """Load a report's content and existence-guarded download files."""
     if not run_name:
-        return "", None, None, None, None, None
+        return "", None, None, None, None, None, None, None, None
 
     folder = Path(OUTPUTS_DIR) / run_name
 
@@ -296,6 +376,9 @@ def load_report(run_name):
         _file("llm_input.txt"),
         _file("emails.json"),
         _file("twitter.json"),
+        _file("github.json"),
+        _file("hackernews.json"),
+        _file("arxiv.json"),
     )
 
 
@@ -360,9 +443,13 @@ def create_app():
 
         gr.Markdown("# 🤖 News Agent")
         gr.Markdown(
-            "Daily AI news reports from Reddit, X/Twitter, and email newsletters. "
-            "Run now or schedule, then generate a podcast from any report on demand."
+            "Daily AI news reports from Reddit, X/Twitter, email newsletters, "
+            "GitHub releases, Hacker News, and arXiv. Pick a profile "
+            "(YouTube research or Inference engineering), run now or schedule, "
+            "then generate a podcast from any report on demand."
         )
+
+        _default_profile = get_profile(DEFAULT_PROFILE_SLUG)
 
         with gr.Tabs():
 
@@ -370,6 +457,12 @@ def create_app():
             # TAB 1: RUN / SOURCES
             # =================================================================
             with gr.Tab("📰 Run / Sources"):
+                profile_selector = gr.Radio(
+                    label="Profile",
+                    choices=[(p.display_name, p.slug) for p in PROFILES.values()],
+                    value=DEFAULT_PROFILE_SLUG,
+                    info="Switching swaps the prompts, subreddits, and source defaults below (model & generation settings stay)"
+                )
                 with gr.Row():
                     with gr.Column():
                         gr.Markdown("### 📝 Analysis Configuration")
@@ -531,6 +624,86 @@ def create_app():
 
                 fetch_emails.change(fn=lambda x: gr.update(visible=x), inputs=[fetch_emails], outputs=[email_group])
 
+                # === GITHUB RELEASES SECTION ===
+                gr.Markdown("### 🐙 GitHub Releases (Optional)")
+                if not GITHUB_TOKEN:
+                    gr.Markdown(
+                        "> ℹ️ `GITHUB_TOKEN` not set — using the unauthenticated limit "
+                        "(60 req/h), fine for a daily run. Add a token to `.env` for 5000 req/h."
+                    )
+                fetch_github = gr.Checkbox(
+                    label="🐙 Fetch Recent GitHub Releases",
+                    value=_default_profile.github_enabled,
+                    info="Include recent releases from the configured repos (vLLM, SGLang, TensorRT-LLM, ...)"
+                )
+                with gr.Group(visible=_default_profile.github_enabled) as github_group:
+                    github_repos = gr.Textbox(
+                        label="Repositories",
+                        value=", ".join(_default_profile.github_repos),
+                        placeholder="vllm-project/vllm, sgl-project/sglang, NVIDIA/TensorRT-LLM",
+                        info="Comma-separated owner/repo list"
+                    )
+                    github_hours = gr.Number(
+                        label="Hours Back", value=_default_profile.github_hours_back,
+                        minimum=1, maximum=720, step=1
+                    )
+
+                fetch_github.change(fn=lambda x: gr.update(visible=x), inputs=[fetch_github], outputs=[github_group])
+
+                # === HACKER NEWS SECTION ===
+                gr.Markdown("### 🗞 Hacker News (Optional)")
+                fetch_hackernews = gr.Checkbox(
+                    label="🗞 Fetch & Analyze HN Stories",
+                    value=_default_profile.hackernews_enabled,
+                    info="Search recent Hacker News stories + top comments (free Algolia API, no key)"
+                )
+                with gr.Group(visible=_default_profile.hackernews_enabled) as hackernews_group:
+                    hackernews_queries = gr.Textbox(
+                        label="Search Queries",
+                        value=", ".join(_default_profile.hackernews_queries),
+                        placeholder="vllm, llm inference, quantization",
+                        info="Comma-separated search terms"
+                    )
+                    with gr.Row():
+                        hackernews_min_points = gr.Number(
+                            label="Min Points", value=_default_profile.hackernews_min_points,
+                            minimum=0, maximum=500, step=1
+                        )
+                        hackernews_hours = gr.Number(
+                            label="Hours Back", value=_default_profile.hackernews_hours_back,
+                            minimum=1, maximum=720, step=1
+                        )
+
+                fetch_hackernews.change(fn=lambda x: gr.update(visible=x), inputs=[fetch_hackernews], outputs=[hackernews_group])
+
+                # === ARXIV SECTION ===
+                gr.Markdown("### 📄 arXiv Papers (Optional)")
+                fetch_arxiv = gr.Checkbox(
+                    label="📄 Fetch Recent arXiv Papers",
+                    value=_default_profile.arxiv_enabled,
+                    info="Recent papers matching the queries (free API; keep ≤5 queries — 3s pause between each)"
+                )
+                with gr.Group(visible=_default_profile.arxiv_enabled) as arxiv_group:
+                    arxiv_queries = gr.Textbox(
+                        label="Search Queries",
+                        value=", ".join(_default_profile.arxiv_queries),
+                        placeholder="LLM inference, speculative decoding, KV cache",
+                        info="Comma-separated phrase queries"
+                    )
+                    with gr.Row():
+                        arxiv_categories = gr.Textbox(
+                            label="Categories",
+                            value=", ".join(_default_profile.arxiv_categories),
+                            placeholder="cs.LG, cs.DC, cs.CL",
+                            info="Comma-separated arXiv categories (empty = all)"
+                        )
+                        arxiv_hours = gr.Number(
+                            label="Hours Back", value=_default_profile.arxiv_hours_back,
+                            minimum=1, maximum=720, step=1
+                        )
+
+                fetch_arxiv.change(fn=lambda x: gr.update(visible=x), inputs=[fetch_arxiv], outputs=[arxiv_group])
+
                 # === RUN BUTTON + OUTPUT ===
                 gr.Markdown("---")
                 run_btn = gr.Button("▶️ Run Report Now", variant="primary", size="lg")
@@ -553,13 +726,20 @@ def create_app():
                 gr.Markdown("### ⏰ Automatic Daily Schedule")
                 gr.Markdown(f"**System Timezone:** {local_tz}")
                 gr.Markdown(
-                    "Scheduled runs use the source settings from the **Run / Sources** tab "
-                    "and always send the report to Telegram. Podcasts are not generated "
+                    "Each profile has its own daily schedule entry. Enabling saves the "
+                    "**current Run / Sources form values** for the selected profile and "
+                    "always sends the report to Telegram. Podcasts are not generated "
                     "automatically — use the **Podcast** tab on demand."
                 )
 
                 with gr.Row():
                     with gr.Column():
+                        schedule_profile = gr.Dropdown(
+                            label="Profile",
+                            choices=[(p.display_name, p.slug) for p in PROFILES.values()],
+                            value=DEFAULT_PROFILE_SLUG,
+                            info="Which profile this schedule entry is for"
+                        )
                         with gr.Row():
                             schedule_hour = gr.Number(
                                 label="Hour (24h)", value=DEFAULT_SCHEDULE_HOUR,
@@ -635,6 +815,9 @@ def create_app():
                     report_llm_dl = gr.File(label="🧠 LLM Input")
                     report_email_dl = gr.File(label="📧 Emails")
                     report_twitter_dl = gr.File(label="🐦 Tweets")
+                    report_github_dl = gr.File(label="🐙 GitHub")
+                    report_hn_dl = gr.File(label="🗞 HN")
+                    report_arxiv_dl = gr.File(label="📄 arXiv")
 
                 gr.Markdown("### 🎥 Weekly Video Ideas")
                 gr.Markdown("One file per week, appended each run — open it or paste it into your AI to plan content.")
@@ -650,14 +833,32 @@ def create_app():
         # EVENT HANDLERS
         # =====================================================================
 
+        # --- Profile selector: swap form defaults ---
+        profile_selector.change(
+            fn=apply_profile,
+            inputs=[profile_selector],
+            outputs=[
+                subreddit, system_prompt, user_prompt,
+                fetch_twitter, twitter_handles, twitter_queries,
+                fetch_emails, allowed_senders,
+                fetch_github, github_repos, github_hours,
+                fetch_hackernews, hackernews_queries, hackernews_min_points, hackernews_hours,
+                fetch_arxiv, arxiv_queries, arxiv_categories, arxiv_hours,
+            ]
+        )
+
         # --- Run report ---
         run_btn.click(
             fn=run_manual_analysis,
             inputs=[
+                profile_selector,
                 subreddit, time_filter, top_comments, replies,
                 model, system_prompt, user_prompt, send_telegram,
                 fetch_twitter, twitter_handles, twitter_queries, twitter_max, twitter_hours,
                 fetch_emails, email_address, email_password, allowed_senders, email_hours, max_emails,
+                fetch_github, github_repos, github_hours,
+                fetch_hackernews, hackernews_queries, hackernews_min_points, hackernews_hours,
+                fetch_arxiv, arxiv_queries, arxiv_categories, arxiv_hours,
                 max_output_tokens, temperature, top_p, top_k, thinking_budget
             ],
             outputs=[result, content, download, raw_download, email_download, llm_download]
@@ -677,16 +878,19 @@ def create_app():
         enable_btn.click(
             fn=enable_schedule,
             inputs=[
-                schedule_hour, schedule_minute, schedule_timezone,
+                schedule_profile, schedule_hour, schedule_minute, schedule_timezone,
                 subreddit, time_filter, top_comments, replies,
                 model, system_prompt, user_prompt,
                 fetch_twitter, twitter_handles, twitter_queries, twitter_max, twitter_hours,
                 fetch_emails, email_address, email_password, allowed_senders, email_hours, max_emails,
+                fetch_github, github_repos, github_hours,
+                fetch_hackernews, hackernews_queries, hackernews_min_points, hackernews_hours,
+                fetch_arxiv, arxiv_queries, arxiv_categories, arxiv_hours,
                 max_output_tokens, temperature, top_p, top_k, thinking_budget
             ],
             outputs=[schedule_status]
         )
-        disable_btn.click(fn=disable_schedule, outputs=[schedule_status])
+        disable_btn.click(fn=disable_schedule, inputs=[schedule_profile], outputs=[schedule_status])
         refresh_btn.click(fn=get_schedule_status, outputs=[schedule_status])
 
         # --- Podcast ---
@@ -702,7 +906,10 @@ def create_app():
         report_run.change(
             fn=load_report,
             inputs=[report_run],
-            outputs=[report_content, report_analysis_dl, report_raw_dl, report_llm_dl, report_email_dl, report_twitter_dl]
+            outputs=[
+                report_content, report_analysis_dl, report_raw_dl, report_llm_dl,
+                report_email_dl, report_twitter_dl, report_github_dl, report_hn_dl, report_arxiv_dl
+            ]
         )
 
         # --- Weekly video ideas ---
@@ -712,10 +919,10 @@ def create_app():
         gr.Markdown("""
         ---
         ### 📋 Quick Guide
-        - **Run / Sources:** configure Reddit + optional X/Twitter + optional email, then run.
-        - **Schedule:** run the report daily (always sent to Telegram; no audio).
+        - **Run / Sources:** pick a profile (YouTube research / Inference engineering), tweak sources, then run.
+        - **Schedule:** each profile gets its own daily run (always sent to Telegram; no audio).
         - **Podcast:** generate an audio narration from any past report.
-        - **Reports:** browse and download past report files.
+        - **Reports:** browse and download past report files (organized per profile).
         """)
 
     return demo

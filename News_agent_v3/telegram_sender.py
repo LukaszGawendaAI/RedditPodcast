@@ -134,30 +134,45 @@ async def send_analysis_results(
     subreddit_config: dict,
     time_filter: str,
     num_posts: int,
-    audio_file: str = None
+    audio_file: str = None,
+    label: str = "Reddit AI Analysis",
+    extra_counts: dict = None
 ) -> bool:
     """
     Send analysis results to Telegram (message + file + optional audio).
-    
+
     Args:
         analysis_file: Path to analysis text file
         subreddit_config: Dict of analyzed subreddits
         time_filter: Time filter used
-        num_posts: Number of posts analyzed
+        num_posts: Number of Reddit posts analyzed
         audio_file: Optional path to TTS audio file
-        
+        label: Profile label shown in the message header
+        extra_counts: Optional extra source counts, e.g. {"github": 3, "hackernews": 12}
+
     Returns:
         bool: Success status
     """
+    source_icons = {
+        "twitter": "🐦 Tweets",
+        "email": "📧 Emails",
+        "github": "🐙 GitHub releases",
+        "hackernews": "🗞 HN stories",
+        "arxiv": "📄 arXiv papers",
+    }
+
     # Prepare message
-    message = f"🤖 *Reddit AI Analysis Complete*\n\n"
-    message += f"📊 *Analyzed:* {num_posts} posts\n"
-    message += f"📁 *Subreddits:* {', '.join(subreddit_config.keys())}\n"
+    message = f"🤖 *{label} Complete*\n\n"
+    message += f"📊 *Reddit posts:* {num_posts}\n"
+    if subreddit_config:
+        message += f"📁 *Subreddits:* {', '.join(subreddit_config.keys())}\n"
+    for name, count in (extra_counts or {}).items():
+        message += f"{source_icons.get(name, name.title())}: {count}\n"
     message += f"⏰ *Time Filter:* {time_filter}\n\n"
-    
+
     if audio_file:
         message += f"🎙️ *Audio narration included*\n\n"
-    
+
     message += f"📄 *Full analysis file attached below*"
     
     # Send message

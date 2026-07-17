@@ -14,19 +14,21 @@ def ensure_outputs_dir():
     Path(SCHEDULER_DIR).mkdir(exist_ok=True, parents=True)  #
 
 
-def get_dated_run_folder(now: Optional[datetime] = None) -> Path:
+def get_dated_run_folder(profile_slug: str = "", now: Optional[datetime] = None) -> Path:
     """
     Build (and create) a date-organized run folder:
 
-        outputs/<YYYY-MM>/week-<n>/run_<YYYY-MM-DD_HH-MM-SS>/
+        outputs/<profile>/<YYYY-MM>/week-<n>/run_<YYYY-MM-DD_HH-MM-SS>/
 
     where week-<n> is the week-of-month (1-5), so a week's runs sit together for
     easy weekly review. The weekly ideas file lives one level up, in week-<n>/.
+    An empty profile_slug keeps the old profile-less layout.
     """
     now = now or datetime.now()
     week_of_month = (now.day - 1) // 7 + 1
     timestamp = now.strftime("%Y-%m-%d_%H-%M-%S")
-    run_folder = Path(OUTPUTS_DIR) / now.strftime("%Y-%m") / f"week-{week_of_month}" / f"run_{timestamp}"
+    base = Path(OUTPUTS_DIR) / profile_slug if profile_slug else Path(OUTPUTS_DIR)
+    run_folder = base / now.strftime("%Y-%m") / f"week-{week_of_month}" / f"run_{timestamp}"
     run_folder.mkdir(exist_ok=True, parents=True)
     return run_folder
 
@@ -37,19 +39,22 @@ def save_analysis_to_file(
     time_filter: str,
     model: str,
     raw_reddit_data: str = None,
-    run_folder: Optional[Path] = None
+    run_folder: Optional[Path] = None,
+    profile_slug: str = "",
+    report_title: str = "🧠 Content Research Report",
 ) -> tuple[str, str, Path]:
     """
     Save the AI analysis as a Markdown report in a date-organized run folder.
 
     Returns:
         tuple: (path_to_report_md, path_to_raw_data_file, run_folder)
+        path_to_raw_data_file is None when there is no raw Reddit data.
     """
     ensure_outputs_dir()
 
     # Use provided folder or create a new date-organized one
     if run_folder is None:
-        run_folder = get_dated_run_folder()
+        run_folder = get_dated_run_folder(profile_slug)
 
     # File paths within the run folder
     report_filename = run_folder / "report.md"
@@ -62,7 +67,7 @@ def save_analysis_to_file(
         # Save Markdown report (metadata header, then "---" separator, then body).
         # The "---\n\n" marker is relied on by the podcast narration (header strip).
         with open(report_filename, "w", encoding="utf-8") as f:
-            f.write("# 🧠 Content Research Report\n\n")
+            f.write(f"# {report_title}\n\n")
             f.write(f"- **Generated:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
             f.write(f"- **Time Filter:** {time_filter}\n")
             f.write(f"- **Model:** {model}\n")
@@ -71,15 +76,16 @@ def save_analysis_to_file(
             f.write("---\n\n")
             f.write(analysis)
 
-        # Save raw Reddit data
+        print(f"💾 Report saved: {report_filename}")
+
+        # Save raw Reddit data (optional — Reddit may have been skipped or failed)
         if raw_reddit_data:
             with open(raw_data_filename, "w", encoding="utf-8") as f:
                 f.write(raw_reddit_data)
+            print(f"💾 Raw data saved: {raw_data_filename}")
+            return str(report_filename), str(raw_data_filename), run_folder
 
-        print(f"💾 Report saved: {report_filename}")
-        print(f"💾 Raw data saved: {raw_data_filename}")
-
-        return str(report_filename), str(raw_data_filename), run_folder
+        return str(report_filename), None, run_folder
 
     except IOError as e:
         print(f"❌ Failed to save files: {e}")
@@ -159,26 +165,32 @@ def validate_environment():
 
 
 def save_llm_input(
-    reddit_data: str,
+    reddit_data: Optional[str],
     email_data: Optional[str],
     system_prompt: str,
     user_prompt: str,
     model: str,
     combined_content: str,
     run_folder: Path,  # ✅ Now required, not optional
-    twitter_data: Optional[str] = None
+    twitter_data: Optional[str] = None,
+    extra_sources: Optional[Dict[str, str]] = None,
 ) -> str:
-    """Save the exact input that will be sent to the LLM."""
+    """Save the exact input that will be sent to the LLM.
 
+    extra_sources maps a source name (e.g. "GITHUB") to its formatted text block.
+    """
+    extra_sources = {k: v for k, v in (extra_sources or {}).items() if v}
     filename = run_folder / "llm_input.txt"
 
     with open(filename, 'w', encoding='utf-8') as f:
         f.write("LLM INPUT - EXACT PAYLOAD FOR ANALYSIS\n\n")
         f.write(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
         f.write(f"Model: {model}\n")
-        f.write(f"Reddit Data Length: {len(reddit_data):,} characters\n")
+        f.write(f"Reddit Data Length: {len(reddit_data) if reddit_data else 0:,} characters\n")
         f.write(f"Twitter Data Length: {len(twitter_data) if twitter_data else 0:,} characters\n")
         f.write(f"Email Data Length: {len(email_data) if email_data else 0:,} characters\n")
+        for name, content in extra_sources.items():
+            f.write(f"{name.title()} Data Length: {len(content):,} characters\n")
         f.write(f"Combined Length: {len(combined_content):,} characters\n")
         f.write(f"Has Twitter Data: {'Yes' if twitter_data else 'No'}\n")
         f.write(f"Has Email Data: {'Yes' if email_data else 'No'}\n\n")
@@ -192,9 +204,10 @@ def save_llm_input(
         f.write(user_prompt)
         f.write("\n\n---\n\n")
 
-        f.write("REDDIT DATA:\n\n")
-        f.write(reddit_data)
-        f.write("\n\n")
+        if reddit_data:
+            f.write("REDDIT DATA:\n\n")
+            f.write(reddit_data)
+            f.write("\n\n")
 
         if twitter_data:
             f.write("---\n\nTWITTER DATA:\n\n")
@@ -206,11 +219,35 @@ def save_llm_input(
             f.write(email_data)
             f.write("\n\n")
 
+        for name, content in extra_sources.items():
+            f.write(f"---\n\n{name.upper()} DATA:\n\n")
+            f.write(content)
+            f.write("\n\n")
+
         f.write("---\n\nFINAL COMBINED CONTENT:\n\n")
         f.write(combined_content)
 
     print(f"💾 Saved LLM input to: {filename}")
     return str(filename)
+
+
+def save_json_data(data: List[Dict], run_folder: Path, filename: str) -> str:
+    """
+    Save a list of raw source dicts to a JSON file in the run folder
+    (used for github.json / hackernews.json / arxiv.json).
+
+    Returns:
+        Path to saved file
+    """
+    import json
+
+    filepath = run_folder / filename
+
+    with open(filepath, 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+
+    print(f"💾 Saved {filename} to: {filepath}")
+    return str(filepath)
 
 
 def save_twitter_data(tweets: List[Dict], run_folder: Path) -> str:

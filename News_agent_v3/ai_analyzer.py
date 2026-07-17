@@ -11,11 +11,14 @@ Gemini-only knobs (top_k, thinking budget) without breaking other providers.
 import asyncio
 import os
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 import asyncpraw
 import httpx
 import litellm
 import logfire
+from openai import NOT_GIVEN
+from openai.types.chat import ChatCompletion
 from pydantic_ai import Agent
 from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings
@@ -62,6 +65,43 @@ def is_transient_error(exc: Exception) -> bool:
     ))
 
 
+class _LiteLLMChatCompletions:
+    """chat.completions endpoint that runs litellm.acompletion in-process."""
+
+    async def create(self, *, model: str, messages, **kwargs):
+        # Drop the OpenAI-SDK NOT_GIVEN sentinels pydantic-ai passes for unset params.
+        params = {k: v for k, v in kwargs.items() if v is not NOT_GIVEN and v is not None}
+        params.pop("extra_headers", None)
+        # Gemini-only knobs (top_k, thinking) arrive in extra_body; litellm takes
+        # them as top-level kwargs.
+        params.update(params.pop("extra_body", None) or {})
+        if params.pop("stream", False):
+            raise NotImplementedError("in-process LiteLLM client does not support streaming")
+        params.pop("stream_options", None)
+
+        response = await litellm.acompletion(model=model, messages=messages, **params)
+        # pydantic-ai requires an actual openai ChatCompletion instance; litellm's
+        # ModelResponse mirrors it, so revalidate the dump.
+        return ChatCompletion.model_validate(response.model_dump())
+
+
+class _LiteLLMInProcessClient:
+    """
+    Minimal AsyncOpenAI-compatible client that routes chat completions through
+    litellm.acompletion in-process.
+
+    pydantic-ai's LiteLLMProvider is built for a LiteLLM *proxy server*: without
+    an api_base it creates a plain AsyncOpenAI client that calls api.openai.com
+    with a placeholder key (401 for every model). This shim is what actually
+    makes "gemini/...", "openrouter/..." names resolve their keys from the
+    environment via LiteLLM — no proxy needed.
+    """
+    base_url = "litellm:in-process"
+
+    def __init__(self):
+        self.chat = SimpleNamespace(completions=_LiteLLMChatCompletions())
+
+
 # Shared LiteLLM provider (one instance routes every provider; keys come from env).
 _PROVIDER: LiteLLMProvider | None = None
 
@@ -69,7 +109,7 @@ _PROVIDER: LiteLLMProvider | None = None
 def _provider() -> LiteLLMProvider:
     global _PROVIDER
     if _PROVIDER is None:
-        _PROVIDER = LiteLLMProvider()
+        _PROVIDER = LiteLLMProvider(openai_client=_LiteLLMInProcessClient())
     return _PROVIDER
 
 
