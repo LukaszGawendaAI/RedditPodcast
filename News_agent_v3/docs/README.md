@@ -68,10 +68,10 @@ OPENROUTER_API_KEY=your_openrouter_key
 OPENROUTER_FALLBACK_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free
 ANALYSIS_MAX_RETRIES=4
 
-# X / Twitter (OPTIONAL — 3rd-party scraper API, default provider twitterapi.io)
-TWITTER_API_KEY=your_twitterapi_io_key
-TWITTER_API_PROVIDER=twitterapi.io
-TWITTER_API_BASE_URL=https://api.twitterapi.io
+# X / Twitter (OPTIONAL — set both values for a compatible provider)
+# TWITTER_API_BASE_URL=https://your-provider.example
+# TWITTER_API_KEY=your_new_provider_key
+# TWITTER_API_PROVIDER=your_provider_name  # display label only
 
 # Email newsletters (OPTIONAL — Gmail App Password, NOT your real password)
 EMAIL_ADDRESS=your.email@gmail.com
@@ -196,7 +196,7 @@ News_agent_v3/
   ```
 - **Gemini 503 / "high demand"**: handled by retry + OpenRouter fallback. Set `OPENROUTER_API_KEY` to enable it.
 - **OpenRouter returns an invalid/empty response**: enable the free-model data policy (link above), or switch `OPENROUTER_FALLBACK_MODEL` to a smaller, more reliable free model.
-- **Twitter source skipped**: set `TWITTER_API_KEY`; it disables gracefully when absent.
+- **Twitter source skipped**: TwitterAPI.io [shut down](https://twitterapi.io/) on 2026-12-19. Leave X disabled or set `TWITTER_API_BASE_URL` and replace `TWITTER_API_KEY` with a key issued by that provider. Check pricing and support for `/twitter/user/last_tweets` and `/twitter/tweet/advanced_search` with the `X-API-Key` header. The fetcher reads one page per handle or query.
 - **No video ideas in `ideas.md`**: some models can't do structured output — the report is still saved; try a tool-calling-capable model (e.g. Gemini).
 
 ## 🙋 Support
