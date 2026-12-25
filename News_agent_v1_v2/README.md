@@ -62,7 +62,7 @@ brew install uv
 
 ```bash
 # Clone the repository
-git clone https://github.com/lukaLLM/RedditPodcast.git
+git clone https://github.com/LukaszGawendaAI/RedditPodcast.git
 
 # Create virtual environment and install dependencies
 uv sync

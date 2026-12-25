@@ -81,7 +81,7 @@ A complete web application with scheduling, email integration, and advanced feat
 
 ```bash
 # Clone the repository
-git clone https://github.com/lukaLLM/RedditPodcast.git
+git clone https://github.com/LukaszGawendaAI/RedditPodcast.git
 cd RedditPodcast/News_agent_v1_v2
 
 # Install dependencies
@@ -111,7 +111,7 @@ python reddit_search_podcast_v2.py
 
 ```bash
 # Clone and navigate to v3
-git clone https://github.com/lukaLLM/RedditPodcast.git
+git clone https://github.com/LukaszGawendaAI/RedditPodcast.git
 cd RedditPodcast/News_agent_v3
 
 # Configure environment

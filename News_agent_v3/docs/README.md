@@ -41,7 +41,7 @@ Built to feed a technical YouTube channel — two pillars: **Local AI Inference 
 
 ### Setup
 ```bash
-git clone https://github.com/lukaLLM/RedditPodcast.git
+git clone https://github.com/LukaszGawendaAI/RedditPodcast.git
 cd RedditPodcast/News_agent_v3
 cp .env.example .env   # then fill in your keys
 ```
