@@ -1,11 +1,9 @@
 """
 X / Twitter data fetching via a pluggable 3rd-party scraper API.
 
-Provider-agnostic: defaults to twitterapi.io but the base URL and provider are
-read from the environment so a different pay-as-you-go provider (Apify,
-RapidAPI, ...) can be swapped in without code changes. The JSON-shape parsing
-is isolated in `_normalize_tweet` / `_extract_tweets` so adapting to another
-provider only touches those helpers.
+The legacy twitterapi.io default is retired. Set TWITTER_API_BASE_URL and
+TWITTER_API_KEY together for a compatible provider. Response parsing lives
+in `_normalize_tweet` and `_extract_tweets`.
 
 The source degrades gracefully: if no API key is configured, or no handles /
 queries are requested, `fetch_all_twitter_data` returns ("", []) and the
@@ -213,6 +211,12 @@ async def fetch_all_twitter_data(
         return "", []
     if not handles and not queries:
         print("ℹ️ No Twitter handles or queries configured — skipping Twitter/X source")
+        return "", []
+
+    # The workflow treats every non-empty block as source material for the LLM.
+    if base_url.lower() in ("https://api.twitterapi.io", "http://api.twitterapi.io"):
+        print("TwitterAPI.io shut down. Skipping X until a compatible "
+              "TWITTER_API_BASE_URL and matching TWITTER_API_KEY are configured.")
         return "", []
 
     cutoff = datetime.now(timezone.utc) - timedelta(hours=hours_back) if hours_back else None
